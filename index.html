@@ -105,6 +105,31 @@ async function seal(t,o){const iv=crypto.getRandomValues(new Uint8Array(12));ret
 async function unseal(t){const id=await idOf(t),r=DATA.people.find(p=>p.id===id);if(!r)return null;
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb(r.iv)},await keyOf(t),unb(r.ct))))}
 
+/* música propia, generada aquí: doce campanadas y una melodía en bucle al abrir la caja */
+const snd={on:true,ac:null,vol:null,src:null,buf:null};
+const hz=m=>440*2**((m-69)/12);
+function tone(c,out,t,f,v,d,type='sine'){const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(out);o.start(t);o.stop(t+d+.02)}
+async function compose(){
+  const R=32000,B=60/126,L=32*B,tail=2,c=new OfflineAudioContext(1,Math.ceil((L+tail)*R),R),out=c.createGain();out.gain.value=.8;out.connect(c.destination);
+  const mel=[[76,1,79,.5,84,1,83,.5,79,1],[86,1,83,.5,79,1,81,.5,83,1],[84,.75,88,.75,84,.5,81,1,76,1],[77,.5,81,.5,84,1,81,.5,79,.5,77,1],[76,.5,79,.5,84,1,88,1,86,1],[83,1,86,.5,79,1.5,83,1],[81,.5,84,.5,77,1,83,.5,86,.5,91,1],[84,2,79,.5,84,1.5]];
+  const ch=[[48,64,67,72],[43,62,67,71],[45,64,69,72],[41,65,69,72],[48,64,67,72],[43,62,67,71],[41,65,69,72],[48,64,67,72]];
+  const nb=c.createBuffer(1,R*.05,R),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=(Math.random()*2-1)*(1-i/nd.length)**3;
+  for(let b=0;b<8;b++){let p=b*4;for(let i=0;i<mel[b].length;i+=2){const t=p*B,f=hz(mel[b][i]);tone(c,out,t,f,.24,1.3);tone(c,out,t,f*4,.05,.35);tone(c,out,t,f*2,.06,.7);p+=mel[b][i+1]}
+    for(let q=0;q<4;q++){const t=(b*4+q)*B,k=b===6&&q>1?ch[1]:ch[b];tone(c,out,t,hz(k[0]+(q%2?7:0)),.2,.4,'triangle');
+      k.slice(1).forEach(m=>tone(c,out,t+B/2,hz(m),.045,.28,'triangle'));
+      const o=c.createOscillator(),g=c.createGain();o.frequency.setValueAtTime(120,t);o.frequency.exponentialRampToValueAtTime(45,t+.12);g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);o.connect(g).connect(out);o.start(t);o.stop(t+.2);
+      const h=c.createBufferSource(),hp=c.createBiquadFilter(),hg=c.createGain();h.buffer=nb;hp.type='highpass';hp.frequency.value=6000;hg.gain.value=.14;h.connect(hp).connect(hg).connect(out);h.start(t+B/2)}}
+  const r=(await c.startRendering()).getChannelData(0),n=Math.round(L*R),d=r.slice(0,n);for(let i=n;i<r.length;i++)d[i-n]+=r[i];
+  let m=0;for(const x of d)m=Math.max(m,Math.abs(x));for(let i=0;i<n;i++)d[i]*=.85/m;return{d,R}}
+function hush(){try{snd.src?.stop()}catch{}snd.src=null;snd.ac?.close().catch(()=>{});snd.ac=null}
+function play(wait){
+  hush();try{
+    const c=snd.ac=new(window.AudioContext||window.webkitAudioContext)(),v=snd.vol=c.createGain();v.gain.value=snd.on?.6:0;v.connect(c.destination);c.resume();const t0=c.currentTime+.03;
+    for(let i=0;i<12;i++){const t=t0+i*.18,f=i%2?392:523.25;tone(c,v,t,f,.22,1.4);tone(c,v,t,f*2.76,.08,.7);tone(c,v,t,f*5.4,.03,.3)}
+    snd.buf.then(b=>{if(snd.ac!==c)return;const a=c.createBuffer(1,b.d.length,b.R);a.getChannelData(0).set(b.d);const s=snd.src=c.createBufferSource();s.buffer=a;s.loop=true;s.connect(v);s.start(Math.max(c.currentTime,t0+wait))}).catch(()=>{})
+  }catch{}}
+document.addEventListener('visibilitychange',()=>{const c=snd.ac;if(c)document.hidden?c.suspend():c.resume()});
+
 /* vista de cada participante */
 const BOX=`<svg viewBox="0 0 340 390" aria-hidden="true"><g class="burst">${fire(42,92,40,'#ffd84d',14)}${fire(300,74,44,'#ffb37a',14)}${fire(306,170,20,'#fff',10)}</g>${clock(170,48,48)}<ellipse cx="170" cy="378" rx="150" ry="11" fill="#f2c14e" opacity=".22"/><path d="M46 210H294V226H46Z" fill="#000"/></svg>`;
 const FRONT=`<svg viewBox="0 0 340 390" aria-hidden="true"><path d="M44 222H296V366Q296 376 286 376H54Q44 376 44 366Z" fill="#2a2016"/><path d="M236 222H296V366Q296 376 286 376H236Z" fill="#171009"/><g fill="#ffd84d" opacity=".9"><circle cx="76" cy="258" r="8"/><circle cx="112" cy="306" r="8"/><circle cx="74" cy="346" r="8"/><circle cx="226" cy="262" r="8"/><circle cx="262" cy="306" r="8"/><circle cx="224" cy="346" r="8"/></g><path d="M146 222H194V376H146Z" fill="#ffd84d"/><path d="M180 222H194V376H180Z" fill="#eab92a"/>
@@ -115,11 +140,13 @@ function guest(o){
   root.innerHTML=`<div class="reveal">${SCENE}<div class="row" style="justify-content:center">${o.p?`<span class="face">${face(o.n,o.p)}</span>`:''}<h1>Hola, ${esc(o.n)}</h1></div>
   <p id="lead">Dentro está la persona a la que le haces el regalo esta Nochevieja.</p>
   <div class="stage" id="stage">${BOX}<div class="prize face" id="prize"></div>${FRONT}<div class="conf">${conf}</div></div>${GRAPES}
-  <div id="out" aria-live="polite"></div><button class="big" id="go">Descubrir quién me ha tocado</button></div>`;
+  <div id="out" aria-live="polite"></div><button class="big" id="go">Descubrir quién me ha tocado</button><button class="link" id="snd">Quitar el sonido</button></div>`;
+  snd.buf??=Promise.resolve().then(compose);snd.buf.catch(()=>{});$('#snd').textContent=snd.on?'Quitar el sonido':'Poner el sonido';
+  $('#snd').onclick=e=>{snd.on=!snd.on;if(snd.ac)snd.vol.gain.value=snd.on?.6:0;e.target.textContent=snd.on?'Quitar el sonido':'Poner el sonido'};
   const st=$('#stage'),go=$('#go'),lead=$('#lead');let open=false;
   go.onclick=()=>{
-    if(open){open=false;st.classList.remove('open');$('#out').innerHTML='';$('#prize').innerHTML='';$('#grapes').hidden=false;go.textContent='Volver a mirar';lead.hidden=false;return}
-    go.disabled=true;go.textContent='Suenan las campanadas…';st.classList.add('ring');const gr=[...$('#grapes').children];gr.forEach((g,i)=>setTimeout(()=>g.classList.add('eaten'),i*180));setTimeout(()=>st.classList.add('shake'),1500);
+    if(open){open=false;hush();st.classList.remove('open');$('#out').innerHTML='';$('#prize').innerHTML='';$('#grapes').hidden=false;go.textContent='Volver a mirar';lead.hidden=false;return}
+    play(2.35);go.disabled=true;go.textContent='Suenan las campanadas…';st.classList.add('ring');const gr=[...$('#grapes').children];gr.forEach((g,i)=>setTimeout(()=>g.classList.add('eaten'),i*180));setTimeout(()=>st.classList.add('shake'),1500);
     setTimeout(()=>{open=true;st.classList.remove('shake','ring');$('#grapes').hidden=true;gr.forEach(g=>g.classList.remove('eaten'));$('#prize').innerHTML=face(o.tn,o.tp);st.classList.add('open');lead.hidden=true;
       const f=[o.b&&'Presupuesto: '+esc(o.b),dateText(o.d)&&'Se entrega el '+dateText(o.d)].filter(Boolean);
       $('#out').innerHTML=`<p style="margin:0">Te ha tocado regalar a</p><p class="who">${esc(o.tn)}</p><p>No se lo cuentes a nadie. ¡Feliz 2027!</p>${f.length?`<div class="facts">${f.map(x=>`<span>${x}</span>`).join('')}</div>`:''}`;
@@ -160,13 +187,26 @@ function links(){
   mode='links';const base=info.base||BASE0;
   root.innerHTML=`${SCENE}<h1>Sorteo hecho</h1><p>Nadie ve las parejas aquí, ni siquiera tú. Manda a cada uno su enlace.</p>${msg?`<div class="err" role="alert">${esc(msg)}</div>`:''}
   <section class="card"><h2>Antes de mandarlos</h2><ol><li>Descarga la página con el sorteo dentro.<div class="acts" style="margin:8px 0"><button id="dl"${down?'':' disabled'}>Descargar index.html</button></div></li><li>Súbela a GitHub Pages u otro alojamiento web.</li><li>Pega aquí la dirección que te den, para que los enlaces apunten a ella.<form id="bf" class="row" style="margin:8px 0"><input id="base" class="grow" value="${esc(info.base)}" placeholder="https://tunombre.github.io/amigo/" aria-label="Dirección de la página" inputmode="url"><button>Usar</button></form></li><li>Prueba tu propio enlace en una ventana de incógnito. Si se abre, a tus amigos también.</li></ol><p><strong>${info.base?'Los enlaces apuntan a tu web.':'Ahora mismo los enlaces apuntan a Claude.'}</strong> Si repites el sorteo, descarga el archivo otra vez y sustituye el anterior.</p></section>
+  <section class="card"><h2>Revisión del sorteo</h2><p id="chk" role="status">Revisando…</p></section>
   <section class="card"><h2>Enlaces personales</h2><ul>${people.map(p=>{const u=linkOf(p,base);return`<li data-i="${esc(p.id)}"><span class="face">${face(p.n,p.p)}</span><div class="grow"><strong>${esc(p.n)}</strong><div class="acts"><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text(p,u))}">WhatsApp</a><button class="ghost" data-a="copy">Copiar</button></div><label class="sent"><input type="checkbox" data-a="sent"${p.s?' checked':''}>Enviado</label></div></li>`}).join('')}</ul></section>
   <button class="link" id="again">Cambiar participantes o repetir el sorteo</button>`;
+  check().then(t=>{const c=$('#chk');if(c)c.textContent=t});
   $('#dl').onclick=async()=>{const f=page(DATA).replace('<title>','<meta name="robots" content="noindex">\n<title>');
     try{await down.save({filename:'index.html',data:f});toast('Archivo descargado. Súbelo con el nombre index.html')}catch(e){if(e?.code!=='declined')toast('No se ha podido descargar. Prueba desde el navegador de un ordenador.')}};
   $('#again').onclick=()=>{msg='';setup();scrollTo(0,0)};
   $('#bf').onsubmit=e=>{e.preventDefault();const v=webOf($('#base').value);if(v===null)return toast('Esa dirección no parece de una web. Cópiala entera, como https://tunombre.github.io/amigo/');info.base=v;put('info',{...info});links();toast('Enlaces actualizados')};
 }
+/* abre los resultados cifrados y solo dice si cuadran, nunca quién va con quién */
+async function check(){
+  try{const r=await Promise.all(people.map(p=>unseal(p.t))),n=r.length,k=(a,b)=>JSON.stringify([a,b||'']);
+    if(r.some(o=>!o)||DATA.people.length!==n)return'Algo no cuadra: falta el resultado de alguien. Repite el sorteo.';
+    const g=r.map(o=>k(o.n,o.p)),t=r.map(o=>k(o.tn,o.tp)),to=t.map(x=>g.indexOf(x));
+    if(new Set(g).size<n)return'Hay dos participantes con el mismo nombre y la misma foto. Cambia uno y repite el sorteo.';
+    if(to.some((j,i)=>j===i))return'Algo no cuadra: a alguien le ha tocado a sí mismo. Repite el sorteo.';
+    if(to.includes(-1)||new Set(to).size<n)return'Algo no cuadra: hay alguien repetido. Repite el sorteo.';
+    if(to.some((j,i)=>people[i].no===people[j].id||people[j].no===people[i].id))return'A alguien le ha tocado una persona que marcaste como no permitida. Repite el sorteo si quieres evitarlo.';
+    return`Todo correcto. Son ${n} participantes, cada uno regala a una persona distinta, todos reciben regalo y a nadie le ha tocado a sí mismo.`
+  }catch{return'No se ha podido revisar el sorteo. Recarga la página para intentarlo otra vez.'}}
 /* admite la dirección web, sin https, o la del repositorio de GitHub; vacío = Claude */
 function webOf(t){let v=t.trim().split(/[#?]/)[0];if(!v)return'';if(!/^https?:/i.test(v))v='https://'+v;v=v.replace(/^http:/i,'https:');
   const g=/^https:\/\/(?:www\.)?github\.com\/([\w-]+)\/([\w.-]+)/i.exec(v);if(g){const u=g[1].toLowerCase(),r=g[2].replace(/\.git$/,'');v=`https://${u}.github.io/`+(r.toLowerCase()===u+'.github.io'?'':r+'/')}
@@ -236,6 +276,7 @@ async function organise(){
   }catch(e){clearTimeout(t);asked=false;people=[];note('No se han podido cargar los participantes','Comprueba la conexión y recarga la página.')}
 }
 async function route(){
+  hush();
   const h=decodeURIComponent(location.hash.slice(1)),t=/^para-.*-([a-z0-9]{18})$/.exec(h)?.[1];
   if(!t){if(h.startsWith('para-'))return note('Este enlace está incompleto','Vuelve a abrirlo desde el mensaje original, o pide que te lo manden otra vez.');if(store)return drawn().then(d=>d?links():setup());return organise()}
   let o=null;try{o=await unseal(t)}catch{}
